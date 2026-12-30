@@ -1,5 +1,6 @@
 appId: app.rivulet.desktop
 productName: Rivulet
+compression: normal
 directories:
   output: dist
 files:
