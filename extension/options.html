@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Rivulet Connector</title>
+    <style>
+      :root { color-scheme: light dark; font: 15px/1.5 'Segoe UI', system-ui, sans-serif; }
+      main { max-width: 30rem; margin: 3rem auto; padding: 0 1rem; display: grid; gap: 1.25rem; }
+      h1 { font-size: 1.4rem; margin: 0; }
+      p { margin: 0; }
+      label { display: grid; gap: 0.35rem; }
+      label.check { display: flex; gap: 0.5rem; align-items: center; }
+      input:not([type='checkbox']), button { font: inherit; padding: 0.5rem 0.65rem; }
+      button { justify-self: start; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Rivulet Connector</h1>
+      <p>In Rivulet, open Settings, then Browser, and copy the pairing code.</p>
+      <label>Pairing code <input id="pairingCode" autocomplete="off" spellcheck="false" /></label>
+      <label class="check"><input id="capture" type="checkbox" /> Send new downloads to Rivulet</label>
+      <label>Leave files smaller than this to the browser (MB)
+        <input id="minimumMegabytes" type="number" min="0" step="1" />
+      </label>
+      <button id="save">Save and test connection</button>
+      <p id="result" role="status"></p>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

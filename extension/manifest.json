@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Rivulet Connector",
+  "version": "0.1.0",
+  "description": "Sends downloads from the browser to the Rivulet download manager on this computer.",
+  "minimum_chrome_version": "116",
+  "permissions": ["downloads", "contextMenus", "cookies", "storage"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": { "default_title": "Rivulet Connector" },
+  "icons": { "128": "icon.png" }
+}

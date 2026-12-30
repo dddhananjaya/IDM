@@ -1,0 +1,22 @@
+appId: app.rivulet.desktop
+productName: Rivulet
+compression: normal
+directories:
+  output: dist
+files:
+  - out/**
+extraResources:
+  - from: extension
+    to: extension
+win:
+  icon: build/icon.png
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: Rivulet-Setup-${version}.${ext}
+portable:
+  artifactName: Rivulet-Portable-${version}.${ext}
