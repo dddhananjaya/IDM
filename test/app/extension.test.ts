@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { expect, it, vi } from 'vitest'
 import { INTEGRATION_PORT } from '../../src/shared/app'
@@ -27,7 +27,8 @@ it.skipIf(!existsSync(browserPath))('hands a browser download to the app', { tim
     return false
   }
   const { app, page, downloads, data } = await launch()
-  const extension = resolve('extension')
+  const extension = join(data, 'extension')
+  await vi.waitFor(() => readFile(join(extension, 'options.js')))
   const browser = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), 'rivulet-chrome-')), {
     executablePath: browserPath,
     headless: false,

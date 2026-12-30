@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { cp } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { extname, join } from 'node:path'
 import {
@@ -86,6 +87,7 @@ async function start(): Promise<void> {
   createWindow(!process.argv.includes('--hidden'))
   createTray()
   await applyIntegration()
+  await copyExtension().catch((error) => console.error('Could not copy the browser extension:', error))
   lastClipboard = (await clipboard.readText()).trim()
   setInterval(() => void checkClipboard().catch(() => {}), 1000)
 }
@@ -229,6 +231,16 @@ async function applyIntegration(): Promise<void> {
   }
 }
 
+/**
+ * The browser loads the extension from its folder at every start. The portable
+ * version unpacks itself into a temporary folder, so the browser needs a lasting copy.
+ */
+async function copyExtension(): Promise<string> {
+  const target = join(app.getPath('userData'), 'extension')
+  await cp(join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'extension'), target, { recursive: true })
+  return target
+}
+
 const info = (): AppInfo => ({ version: app.getVersion(), platform: process.platform, pairingCode, integrationError })
 
 function registerIpc(): void {
@@ -246,7 +258,13 @@ function registerIpc(): void {
       await settingsStore.save(settings)
       manager.applySettings(settings)
       nativeTheme.themeSource = settings.theme
-      if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.launchAtLogin, args: ['--hidden'] })
+      if (app.isPackaged) {
+        app.setLoginItemSettings({
+          openAtLogin: settings.launchAtLogin,
+          path: process.env.PORTABLE_EXECUTABLE_FILE ?? process.execPath,
+          args: ['--hidden']
+        })
+      }
       if (settings.watchClipboard) lastClipboard = (await clipboard.readText()).trim()
       await applyIntegration()
       return settings
@@ -273,8 +291,7 @@ function registerIpc(): void {
       await clipboard.writeText(text)
     },
     openExtensionFolder: async () => {
-      const folder = app.isPackaged ? join(process.resourcesPath, 'extension') : join(app.getAppPath(), 'extension')
-      const problem = await shell.openPath(folder)
+      const problem = await shell.openPath(await copyExtension())
       if (problem) throw new Error(problem)
     },
     resetPairingCode: async () => {
