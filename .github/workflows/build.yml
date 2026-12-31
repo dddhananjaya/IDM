@@ -36,6 +36,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run dist
+      - run: ./scripts/test-installer.ps1
       - uses: actions/upload-artifact@v7
         with:
           name: Rivulet-Windows

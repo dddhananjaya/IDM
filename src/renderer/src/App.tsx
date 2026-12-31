@@ -212,7 +212,7 @@ export function App() {
         </div>
         <footer className="credit">
           <p>{APP_NAME} {version}</p>
-          <button className="link" onClick={() => run(window.api.openCompanySite())}>{COMPANY_NAME}</button>
+          <p>{COMPANY_NAME}</p>
           <p>{MADE_IN}</p>
         </footer>
       </nav>

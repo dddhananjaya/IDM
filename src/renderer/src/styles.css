@@ -114,7 +114,6 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 2px 0 0; accent-colo
 .total > strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
 
 .credit { padding: 12px 10px 0; font-size: 12px; color: var(--muted); }
-.credit button.link { font-size: inherit; }
 button.link:hover:enabled { background: none; }
 
 main { overflow-y: auto; }

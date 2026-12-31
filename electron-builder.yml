@@ -20,6 +20,7 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  include: build/installer.nsh
   artifactName: Rivulet-Setup-${version}.${ext}
 portable:
   artifactName: Rivulet-Portable-${version}.${ext}

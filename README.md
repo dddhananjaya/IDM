@@ -21,6 +21,12 @@ Copy-protected (DRM) videos and live streams that are still running cannot be do
 
 If a video site stops working, open **Settings > Transfers** and choose **Update now** under Video support.
 
+## Install and uninstall
+
+Run `Rivulet-Setup-<version>.exe`. It adds Rivulet to the Start menu, the desktop and the Windows list of installed apps. Installing a newer version over an older one keeps the download list and settings. The installed and portable versions share both, so quit the portable one before moving over.
+
+To uninstall, open **Windows Settings > Apps > Installed apps**, find Rivulet and choose **Uninstall**. It asks whether to remove the download list and settings too. Downloaded files always stay.
+
 ## Connect the browser
 
 Open **Settings > Browser** in the app and follow the three steps there.
@@ -51,4 +57,4 @@ yt-dlp and FFmpeg ship inside the installer, so videos work without any further 
 
 The installer is not code signed, so Windows SmartScreen shows a warning the first time it runs.
 
-Developed by [Luminara Technologies](https://luminaratech.net/). Made in Sri Lanka.
+Developed by Luminara Technologies. Made in Sri Lanka.

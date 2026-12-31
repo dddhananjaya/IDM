@@ -151,19 +151,17 @@ it('cancels a running download and deletes a finished one with its file', { time
 
 it('shows the version, the company and where it was made', { timeout: 60_000 }, async () => {
   running = await launch()
-  const { app, page } = running
+  const { page } = running
   const version = JSON.parse(await readFile('package.json', 'utf8')).version
   const credit = page.locator('.credit')
   await credit.getByText(`Rivulet ${version}`).waitFor()
   await credit.getByText('Made in Sri Lanka').waitFor()
-  await app.evaluate(({ shell }) => {
-    shell.openExternal = async (url) => void ((globalThis as { opened?: string }).opened = url)
-  })
-  await credit.getByRole('button', { name: 'Luminara Technologies' }).click()
-  await expect.poll(() => app.evaluate(() => (globalThis as { opened?: string }).opened)).toBe('https://luminaratech.net/')
+  await credit.getByText('Luminara Technologies').waitFor()
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('tab', { name: 'About' }).click()
-  await page.getByText(`Version ${version}`).waitFor()
+  const about = page.getByRole('tabpanel', { name: 'About' })
+  await about.getByText(`Version ${version}`).waitFor()
+  await about.getByText('Luminara Technologies').waitFor()
   await shot('about')
 })
 

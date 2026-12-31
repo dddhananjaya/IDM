@@ -198,7 +198,6 @@ export interface Api {
   pickDirectory(current?: string): Promise<string | null>
   copyText(text: string): Promise<void>
   openExtensionFolder(): Promise<void>
-  openCompanySite(): Promise<void>
   resetPairingCode(): Promise<AppInfo>
   onSnapshot(listener: (snapshot: Snapshot) => void): () => void
   onAddPrompt(listener: (prompt: AddPrompt) => void): () => void
