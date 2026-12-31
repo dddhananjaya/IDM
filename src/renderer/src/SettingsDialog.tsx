@@ -1,9 +1,11 @@
 import { FolderOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { APP_NAME, COMPANY_NAME, COMPANY_URL, MADE_IN } from '../../shared/app'
 import type { AppInfo, Settings } from '../../shared/types'
 import { Check, Dialog, Field } from './Dialog'
+import logo from '../../../build/icon.svg'
 
-const TABS = ['General', 'Transfers', 'Schedule', 'Browser'] as const
+const TABS = ['General', 'Transfers', 'Schedule', 'Browser', 'About'] as const
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 interface Props {
@@ -244,6 +246,24 @@ export function SettingsDialog({ settings, onSaved, onClose }: Props) {
               </div>
             </div>
           </>
+        )}
+        {tab === 'About' && (
+          <div className="about">
+            <img src={logo} alt="" />
+            <h3>{APP_NAME}</h3>
+            <p className="muted">Version {info?.version}</p>
+            <dl>
+              <dt>Developed by</dt>
+              <dd>{COMPANY_NAME}</dd>
+              <dt>Website</dt>
+              <dd>
+                <button type="button" className="link" onClick={() => window.api.openCompanySite().catch((e) => setError(e.message))}>
+                  {COMPANY_URL}
+                </button>
+              </dd>
+            </dl>
+            <p>{MADE_IN}</p>
+          </div>
         )}
       </div>
     </Dialog>

@@ -49,7 +49,9 @@ button:disabled { opacity: 0.45; }
 button[aria-pressed='true'] { background: var(--selected); border-color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.danger { background: var(--bad); border-color: var(--bad); color: var(--surface); font-weight: 600; }
-button.primary:hover:enabled, button.danger:hover:enabled { filter: brightness(1.08); }
+/* Their light text needs the strong colour behind it, so they must not take the pale hover background above. */
+button.primary:hover:enabled { background: var(--accent); filter: brightness(1.08); }
+button.danger:hover:enabled { background: var(--bad); filter: brightness(1.08); }
 button.icon { padding: 0; width: 32px; border-color: transparent; background: none; }
 button.icon:hover:enabled { background: var(--hover); }
 button.link { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
@@ -89,6 +91,8 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 2px 0 0; accent-colo
 .search { position: relative; flex: 1 1 60px; max-width: 280px; min-width: 60px; margin-left: auto; }
 .search svg { position: absolute; left: 9px; top: 9px; color: var(--muted); pointer-events: none; }
 .search input { padding-left: 32px; }
+/* In a narrow window these keep only their icon, so the row ends before the window buttons. */
+@media (max-width: 960px) { .fold span { display: none; } }
 
 .sidebar {
   display: flex;
@@ -109,11 +113,15 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 2px 0 0; accent-colo
 .total > span { color: var(--muted); font-size: 12px; }
 .total > strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
 
+.credit { padding: 12px 10px 0; font-size: 12px; color: var(--muted); }
+.credit button.link { font-size: inherit; }
+button.link:hover:enabled { background: none; }
+
 main { overflow-y: auto; }
 main ul { list-style: none; padding: 0; }
 main li {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 84px 32px;
+  grid-template-columns: 24px minmax(0, 1fr) 84px 68px;
   align-items: center;
   gap: 12px;
   min-height: 62px;
@@ -122,6 +130,7 @@ main li {
 }
 main li:hover { background: var(--hover); }
 main li.selected { background: var(--selected); }
+.row-actions { display: flex; justify-content: flex-end; gap: 4px; }
 .kind { color: var(--muted); }
 .summary { display: grid; gap: 5px; }
 button.name { display: block; min-height: 0; padding: 0; border: 0; background: none !important; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; }
@@ -249,3 +258,8 @@ fieldset:disabled { opacity: 0.5; }
 .videos li + li { border-top: 1px solid var(--line); }
 .found { display: flex; justify-content: space-between; padding: 9px 12px 5px; border-bottom: 1px solid var(--line); }
 .update { display: flex; align-items: center; gap: 12px; }
+
+.about { display: grid; justify-items: center; align-content: center; gap: 6px; text-align: center; }
+.about img { width: 72px; height: 72px; margin-bottom: 6px; }
+.about h3 { font-size: 20px; }
+.about dl { margin: 16px 0 8px; text-align: left; }

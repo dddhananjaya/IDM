@@ -6,6 +6,7 @@ A fast, modern download manager for Windows, in the spirit of Internet Download 
 
 - **Faster downloads.** Splits a file over up to 32 connections. When one finishes early, it takes over half of the slowest remaining part.
 - **Safe pause and resume.** Progress survives closing the app. If the file changes on the server, Rivulet says so instead of mixing two versions.
+- **Cancel and delete.** Every download has its own button. Cancelling removes the unfinished part, and deleting a finished download can also delete its file.
 - **Queue and schedule.** Limits how many downloads run at once, runs the queue only at chosen hours and days, or starts one download at a set time.
 - **Videos from web pages.** Paste the address of a page that plays a video, choose the quality or only the sound, and download it. Works on the many sites that [yt-dlp](https://github.com/yt-dlp/yt-dlp) knows, and on others by opening the page unseen and pressing play. Continues after a pause or when the video's link expires.
 - **Speed limits.** One for everything and one per download, both adjustable while downloading.
@@ -49,3 +50,5 @@ The extension talks to the app on `127.0.0.1:17651` and must send the pairing co
 yt-dlp and FFmpeg ship inside the installer, so videos work without any further setup. Their versions and checksums are in `scripts/fetch-video-tools.mjs`, and their licences in `video/NOTICE.txt`.
 
 The installer is not code signed, so Windows SmartScreen shows a warning the first time it runs.
+
+Developed by [Luminara Technologies](https://luminaratech.net/). Made in Sri Lanka.

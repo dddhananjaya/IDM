@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Copy, ExternalLink, FolderOpen, Pause, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, ExternalLink, FolderOpen, Pause, Play, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ItemAction, ItemPatch, ItemView } from '../../shared/types'
 import { Dialog, Field } from './Dialog'
@@ -51,7 +51,7 @@ export function Details({ item, history, scheduleOpen, onAction, onPatch, onRemo
           </>
         )}
         <button className="icon" aria-label="Restart from the beginning" title="Restart from the beginning" onClick={() => onAction('restart')}><RotateCcw size={16} /></button>
-        <button className="icon" aria-label="Remove" title="Remove" onClick={onRemove}><Trash2 size={16} /></button>
+        <button onClick={onRemove}>{done ? <><Trash2 size={16} /> Delete</> : <><X size={16} /> Cancel</>}</button>
       </div>
 
       {running && (

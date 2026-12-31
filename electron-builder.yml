@@ -1,5 +1,6 @@
 appId: app.rivulet.desktop
 productName: Rivulet
+copyright: Copyright © 2026 Luminara Technologies
 compression: normal
 directories:
   output: dist

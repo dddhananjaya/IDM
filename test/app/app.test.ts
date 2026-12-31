@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { sha256, startServer, type TestServer } from '../server'
 import { launch, type TestApp } from './launch'
@@ -89,7 +89,7 @@ it('adds a numbered batch, changes settings and removes everything', { timeout: 
   await page.keyboard.press('Control+a')
   await page.keyboard.press('Delete')
   await shot('remove')
-  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel 6 downloads' }).click()
   await page.getByText('No downloads yet').waitFor()
 })
 
@@ -108,4 +108,73 @@ it('explains a failure and recovers with a new link', { timeout: 60_000 }, async
   await page.getByLabel(/New link/).fill(`${server.origin}/new/file.zip`)
   await page.getByRole('button', { name: 'Replace and resume' }).click()
   await page.getByRole('complementary').getByText('Complete').waitFor()
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  it(`keeps the strong buttons readable under the cursor in the ${theme} theme`, { timeout: 60_000 }, async () => {
+    running = await launch({ theme })
+    const button = running.page.getByRole('button', { name: 'Add download' })
+    const background = () => button.evaluate((element) => getComputedStyle(element).backgroundColor)
+    const normal = await background()
+    await button.hover()
+    expect(await button.evaluate((element) => element.matches(':hover'))).toBe(true)
+    expect(await background()).toBe(normal)
+    await shot(`hover-${theme}`)
+  })
+}
+
+it('cancels a running download and deletes a finished one with its file', { timeout: 60_000 }, async () => {
+  running = await launch()
+  const { page, downloads } = running
+  const files = async () => (await readdir(downloads, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => f.name)
+  await add(`${server.origin}/done.zip`)
+  await page.getByRole('button', { name: 'Delete done.zip' }).waitFor()
+  server.rate = MB / 2
+  await add(`${server.origin}/slow.zip`)
+  await page.getByRole('button', { name: 'Pause slow.zip' }).waitFor()
+  await expect.poll(async () => (await files()).length).toBe(2)
+  await shot('rows')
+
+  await page.getByRole('button', { name: 'Cancel slow.zip' }).click()
+  await shot('cancel')
+  await page.getByRole('button', { name: 'Cancel download' }).click()
+  await page.getByRole('button', { name: 'Cancel slow.zip' }).waitFor({ state: 'detached' })
+  await expect.poll(files).toEqual(['done.zip'])
+
+  await page.getByRole('button', { name: 'Delete done.zip' }).click()
+  await page.getByLabel(/Also delete the finished files/).check()
+  await shot('delete')
+  await page.getByRole('button', { name: 'Delete download' }).click()
+  await page.getByText('No downloads yet').waitFor()
+  await expect.poll(files).toEqual([])
+})
+
+it('shows the version, the company and where it was made', { timeout: 60_000 }, async () => {
+  running = await launch()
+  const { app, page } = running
+  const version = JSON.parse(await readFile('package.json', 'utf8')).version
+  const credit = page.locator('.credit')
+  await credit.getByText(`Rivulet ${version}`).waitFor()
+  await credit.getByText('Made in Sri Lanka').waitFor()
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async (url) => void ((globalThis as { opened?: string }).opened = url)
+  })
+  await credit.getByRole('button', { name: 'Luminara Technologies' }).click()
+  await expect.poll(() => app.evaluate(() => (globalThis as { opened?: string }).opened)).toBe('https://luminaratech.net/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('tab', { name: 'About' }).click()
+  await page.getByText(`Version ${version}`).waitFor()
+  await shot('about')
+})
+
+it('keeps the toolbar clear of the window buttons in the smallest window', { timeout: 60_000 }, async () => {
+  running = await launch({ speedLimitEnabled: true })
+  const { app, page } = running
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(820, 520))
+  // Only Windows draws the buttons over the page, but every system can check the room for them.
+  await page.locator('.app').evaluate((element) => element.classList.add('overlay'))
+  await expect
+    .poll(() => page.getByRole('button', { name: 'Settings' }).evaluate((element) => innerWidth - element.getBoundingClientRect().right))
+    .toBeGreaterThanOrEqual(148)
+  await shot('narrow')
 })

@@ -6,7 +6,7 @@ import {
   app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification,
   powerSaveBlocker, safeStorage, session, shell, Tray
 } from 'electron'
-import { APP_NAME, INTEGRATION_PORT } from '../shared/app'
+import { APP_NAME, COMPANY_URL, INTEGRATION_PORT } from '../shared/app'
 import { isDownloadUrl } from '../shared/batch'
 import type { AddPrompt, AddRequest, Api, AppInfo, ItemAction, ItemPatch, Settings, Snapshot } from '../shared/types'
 import icon from '../../build/icon.png?asset'
@@ -316,6 +316,7 @@ function registerIpc(): void {
       const problem = await shell.openPath(await copyExtension())
       if (problem) throw new Error(problem)
     },
+    openCompanySite: () => shell.openExternal(COMPANY_URL),
     resetPairingCode: async () => {
       pairingCode = await newPairingCode()
       return info()

@@ -1,9 +1,9 @@
 import {
   AppWindow, Archive, CircleAlert, CircleCheck, Clapperboard, Clock, Download, File, FileText, Gauge, Image, List,
-  Music, Pause, Play, Plus, Search, Settings as Gear, type LucideIcon
+  Music, Pause, Play, Plus, Search, Settings as Gear, Trash2, X, type LucideIcon
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
-import { APP_NAME } from '../../shared/app'
+import { APP_NAME, COMPANY_NAME, MADE_IN } from '../../shared/app'
 import { parseUrls } from '../../shared/batch'
 import type { AddPrompt, ItemAction, ItemView, Settings, Snapshot } from '../../shared/types'
 import { AddDialog } from './AddDialog'
@@ -59,6 +59,7 @@ export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot>({ items: [], scheduleOpen: true })
   const [settings, setSettings] = useState<Settings | null>(null)
   const [platform, setPlatform] = useState('')
+  const [version, setVersion] = useState('')
   const [filter, setFilter] = useState<Filter>({ kind: 'state', name: 'All' })
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<string[]>([])
@@ -72,7 +73,10 @@ export function App() {
     const stopSnapshots = window.api.onSnapshot(setSnapshot)
     const stopPrompts = window.api.onAddPrompt((prompt) => setPrompts((p) => [...p, prompt]))
     void window.api.settings().then(setSettings)
-    void window.api.info().then((info) => setPlatform(info.platform))
+    void window.api.info().then((info) => {
+      setPlatform(info.platform)
+      setVersion(info.version)
+    })
     void window.api.snapshot().then(setSnapshot)
     return () => {
       stopSnapshots()
@@ -172,11 +176,14 @@ export function App() {
       <header className="titlebar">
         <strong className="brand">{APP_NAME}</strong>
         <button className="primary" onClick={() => setPrompts([null])}><Plus size={17} /> Add download</button>
-        <button disabled={!startable.length} onClick={() => act(startable.map((i) => i.id), 'start')}>
-          <Play size={16} /> {chosen.length ? 'Start' : 'Start all'}
+        <button className="fold" aria-label={chosen.length ? 'Start' : 'Start all'} disabled={!startable.length} onClick={() => act(startable.map((i) => i.id), 'start')}>
+          <Play size={16} /> <span>{chosen.length ? 'Start' : 'Start all'}</span>
         </button>
-        <button disabled={!pausable.length} onClick={() => act(pausable.map((i) => i.id), 'pause')}>
-          <Pause size={16} /> {chosen.length ? 'Pause' : 'Pause all'}
+        <button className="fold" aria-label={chosen.length ? 'Pause' : 'Pause all'} disabled={!pausable.length} onClick={() => act(pausable.map((i) => i.id), 'pause')}>
+          <Pause size={16} /> <span>{chosen.length ? 'Pause' : 'Pause all'}</span>
+        </button>
+        <button className="fold" aria-label="Delete" disabled={!chosen.length} title="Cancel or delete the selected downloads" onClick={() => setRemoving(chosen.map((i) => i.id))}>
+          <Trash2 size={16} /> <span>Delete</span>
         </button>
         <label className="search">
           <Search size={16} />
@@ -203,6 +210,11 @@ export function App() {
           <strong>{speed(total)}</strong>
           <SpeedChart samples={history.total} height={40} label={`Total speed over the last minute, now ${speed(total)}`} />
         </div>
+        <footer className="credit">
+          <p>{APP_NAME} {version}</p>
+          <button className="link" onClick={() => run(window.api.openCompanySite())}>{COMPANY_NAME}</button>
+          <p>{MADE_IN}</p>
+        </footer>
       </nav>
 
       <main onClick={(e) => e.target === e.currentTarget && setSelected([])}>
@@ -221,6 +233,7 @@ export function App() {
                 selected={selected.includes(item.id)}
                 onSelect={(event) => select(event, item.id)}
                 onAction={(action) => act([item.id], action)}
+                onRemove={() => setRemoving([item.id])}
               />
             ))}
           </ul>
@@ -271,9 +284,10 @@ interface RowProps {
   scheduleOpen: boolean
   onSelect(event: MouseEvent): void
   onAction(action: ItemAction): void
+  onRemove(): void
 }
 
-function Row({ item, selected, scheduleOpen, onSelect, onAction }: RowProps) {
+function Row({ item, selected, scheduleOpen, onSelect, onAction, onRemove }: RowProps) {
   const Icon = CATEGORY_ICONS[item.category] ?? File
   const running = isRunning(item)
   const done = item.status === 'completed'
@@ -293,20 +307,22 @@ function Row({ item, selected, scheduleOpen, onSelect, onAction }: RowProps) {
         {running && <strong>{speed(item.speed)}</strong>}
         {!done && progress !== null && <span>{progress}%</span>}
       </div>
-      {done ? (
-        <span className="icon" />
-      ) : (
-        <button
-          className="icon"
-          aria-label={`${running ? 'Pause' : 'Start'} ${item.filename}`}
-          onClick={(event) => {
-            event.stopPropagation()
-            onAction(running ? 'pause' : 'start')
-          }}
-        >
-          {running ? <Pause size={18} /> : <Play size={18} />}
+      {/* A click here must not also select or open the row. */}
+      <div className="row-actions" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+        {!done && (
+          <button
+            className="icon"
+            aria-label={`${running ? 'Pause' : 'Start'} ${item.filename}`}
+            title={running ? 'Pause' : 'Start'}
+            onClick={() => onAction(running ? 'pause' : 'start')}
+          >
+            {running ? <Pause size={18} /> : <Play size={18} />}
+          </button>
+        )}
+        <button className="icon" aria-label={`${done ? 'Delete' : 'Cancel'} ${item.filename}`} title={done ? 'Delete' : 'Cancel'} onClick={onRemove}>
+          {done ? <Trash2 size={18} /> : <X size={18} />}
         </button>
-      )}
+      </div>
     </li>
   )
 }
@@ -315,21 +331,23 @@ function RemoveDialog({ items, onClose, onRemove }: { items: ItemView[]; onClose
   const [deleteFiles, setDeleteFiles] = useState(false)
   const finished = items.some((i) => i.status === 'completed')
   const unfinished = items.some((i) => i.status !== 'completed')
+  const verb = finished ? 'Delete' : 'Cancel'
+  const what = items.length === 1 ? 'download' : `${items.length} downloads`
   return (
     <Dialog
-      title={items.length === 1 ? 'Remove download' : `Remove ${items.length} downloads`}
+      title={`${verb} ${what}`}
       onClose={onClose}
       onSubmit={() => onRemove(deleteFiles)}
       footer={
         <>
-          <button type="button" onClick={onClose}>Cancel</button>
-          <button className="danger" autoFocus>Remove</button>
+          <button type="button" onClick={onClose}>Keep</button>
+          <button className="danger" autoFocus>{verb} {what}</button>
         </>
       }
     >
       {items.length === 1 && <p className="wrap">{items[0].filename}</p>}
-      {unfinished && <p>The part of an unfinished file that has been downloaded will be deleted.</p>}
-      {finished && <Check label="Also delete the finished files from the disk" checked={deleteFiles} onChange={setDeleteFiles} />}
+      {unfinished && <p>Unfinished downloads stop, and the parts already downloaded are deleted.</p>}
+      {finished && <Check label="Also delete the finished files from this computer" checked={deleteFiles} onChange={setDeleteFiles} />}
     </Dialog>
   )
 }
