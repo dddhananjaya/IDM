@@ -77,7 +77,15 @@ function retryAfter(value: string | undefined): number {
 export async function open(
   context: RequestContext,
   signal: AbortSignal,
-  options: { range?: string; validator?: string; from?: string } = {}
+  options: {
+    range?: string
+    validator?: string
+    from?: string
+    /** Throws for an address that must not be used, also after a redirect. */
+    check?(url: string): void
+    /** Asks caches on the way for the newest copy. */
+    fresh?: boolean
+  } = {}
 ): Promise<OpenResponse> {
   const origin = new URL(context.url).origin
   let url = options.from ?? context.url
@@ -86,9 +94,13 @@ export async function open(
     if (!['http:', 'https:'].includes(target.protocol)) {
       throw new FatalError(`Links of type ${target.protocol} are not supported`)
     }
+    options.check?.(url)
     const response = await request(target, {
       method: 'GET',
-      headers: buildHeaders(context, target.origin === origin, options.range, options.validator),
+      headers: {
+        ...buildHeaders(context, target.origin === origin, options.range, options.validator),
+        ...(options.fresh ? { 'cache-control': 'no-cache' } : {})
+      },
       dispatcher: dispatcherFor(await context.resolveProxy(url)),
       signal
     })

@@ -1,7 +1,7 @@
 {
   "name": "rivulet",
   "productName": "Rivulet",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A fast, modern download manager for Windows",
   "author": "Luminara Technologies",
   "private": true,
@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run video-tools && vitest run test/unit",
     "test:app": "npm run video-tools && electron-vite build && vitest run test/app",
-    "dist": "npm run video-tools -- win32 && electron-vite build && electron-builder --win --publish never"
+    "dist": "npm run video-tools -- win32 && electron-vite build && electron-builder --win --publish never && node scripts/release-info.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

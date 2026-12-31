@@ -27,7 +27,7 @@ jobs:
 
   installer:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -37,8 +37,11 @@ jobs:
       - run: npm ci
       - run: npm run dist
       - run: ./scripts/test-installer.ps1
+      - run: node scripts/test-update.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: Rivulet-Windows
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/update.json
           if-no-files-found: error

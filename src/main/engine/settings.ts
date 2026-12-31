@@ -28,6 +28,7 @@ export function defaultSettings(downloadDirectory: string): Settings {
     closeToTray: true,
     launchAtLogin: false,
     notifications: true,
+    checkForUpdates: true,
     browserIntegration: true,
     confirmBrowserDownloads: true,
     theme: 'system'

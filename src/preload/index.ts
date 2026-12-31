@@ -31,6 +31,11 @@ const api: Api = {
   copyText: (text) => call('copyText', text),
   openExtensionFolder: () => call('openExtensionFolder'),
   resetPairingCode: () => call('resetPairingCode'),
+  updateState: () => call('updateState'),
+  checkForUpdate: () => call('checkForUpdate'),
+  installUpdate: () => call('installUpdate'),
+  cancelUpdate: () => call('cancelUpdate'),
+  onUpdate: (listener) => listen('update', listener),
   onSnapshot: (listener) => listen('snapshot', listener),
   onAddPrompt: (listener) => listen('add-prompt', listener)
 }

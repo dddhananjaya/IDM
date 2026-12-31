@@ -143,6 +143,7 @@ export interface Settings {
   closeToTray: boolean
   launchAtLogin: boolean
   notifications: boolean
+  checkForUpdates: boolean
   browserIntegration: boolean
   confirmBrowserDownloads: boolean
   theme: 'system' | 'light' | 'dark'
@@ -163,6 +164,15 @@ export interface AppInfo {
   integrationError: string | null
   /** Version of yt-dlp, which knows how each site plays its videos. */
   videoVersion: string
+}
+
+export interface UpdateState {
+  phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'installing'
+  /** The newest version on the website; empty before the first check. */
+  version: string
+  notes: string
+  percent: number
+  error: string
 }
 
 export interface Snapshot {
@@ -199,6 +209,12 @@ export interface Api {
   copyText(text: string): Promise<void>
   openExtensionFolder(): Promise<void>
   resetPairingCode(): Promise<AppInfo>
+  updateState(): Promise<UpdateState>
+  checkForUpdate(): Promise<UpdateState>
+  /** Downloads the new version, then closes the app to install it. */
+  installUpdate(): Promise<void>
+  cancelUpdate(): Promise<void>
+  onUpdate(listener: (state: UpdateState) => void): () => void
   onSnapshot(listener: (snapshot: Snapshot) => void): () => void
   onAddPrompt(listener: (prompt: AddPrompt) => void): () => void
 }

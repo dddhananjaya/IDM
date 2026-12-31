@@ -75,6 +75,20 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 2px 0 0; accent-colo
   grid: 48px minmax(0, 1fr) / 196px minmax(0, 1fr) auto;
 }
 
+.app.with-update { grid-template-rows: 48px auto minmax(0, 1fr); }
+.update-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--selected);
+  border-bottom: 1px solid var(--line);
+}
+.update-bar > svg { flex: none; color: var(--accent); }
+.update-bar > div { flex: 1; min-width: 0; }
+.update-bar p { max-height: 4.4em; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; }
+
 .titlebar {
   grid-column: 1 / -1;
   display: flex;
@@ -262,3 +276,5 @@ fieldset:disabled { opacity: 0.5; }
 .about img { width: 72px; height: 72px; margin-bottom: 6px; }
 .about h3 { font-size: 20px; }
 .about dl { margin: 16px 0 8px; text-align: left; }
+.version { display: grid; justify-items: center; gap: 6px; margin-top: 14px; min-height: 58px; align-content: start; }
+small.bad { color: var(--bad); }
