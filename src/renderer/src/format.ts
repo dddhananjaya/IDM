@@ -20,6 +20,14 @@ export function duration(seconds: number | null): string {
   return `${Math.floor(total / 86_400)} d ${Math.floor((total % 86_400) / 3600)} h left`
 }
 
+/** Length of a video, such as 1:02:09. */
+export function length(seconds: number): string {
+  const total = Math.round(seconds)
+  const parts = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60]
+  if (!parts[0]) parts.shift()
+  return parts.map((part, i) => (i ? String(part).padStart(2, '0') : part)).join(':')
+}
+
 export const dateTime = (time: number): string =>
   new Date(time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -36,6 +44,8 @@ export function statusText(item: ItemView, scheduleOpen: boolean): string {
       return duration(item.eta) || 'Downloading'
     case 'verifying':
       return 'Checking the checksum'
+    case 'finishing':
+      return 'Putting the file together'
     case 'paused':
       return 'Paused'
     case 'completed':
@@ -48,4 +58,4 @@ export function statusText(item: ItemView, scheduleOpen: boolean): string {
   }
 }
 
-export const isRunning = (item: ItemView): boolean => ['connecting', 'downloading', 'verifying'].includes(item.status)
+export const isRunning = (item: ItemView): boolean => ['connecting', 'downloading', 'verifying', 'finishing'].includes(item.status)

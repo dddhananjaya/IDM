@@ -1,4 +1,4 @@
-export type Status = 'queued' | 'connecting' | 'downloading' | 'paused' | 'verifying' | 'completed' | 'error'
+export type Status = 'queued' | 'connecting' | 'downloading' | 'paused' | 'verifying' | 'finishing' | 'completed' | 'error'
 
 export type HashAlgorithm = 'md5' | 'sha1' | 'sha256' | 'sha512'
 
@@ -24,6 +24,32 @@ export interface Secrets {
   password?: string
   cookies?: string
   headers?: Record<string, string>
+  /** Cookies of several sites, in Netscape format. Used for videos only. */
+  cookieFile?: string
+}
+
+/** Present when the address is a page or stream to take a video from, not a file. */
+export interface VideoOptions {
+  /** The best quality up to this many lines; the best there is when missing. */
+  height?: number
+  /** Saves only the sound, as MP3. */
+  audioOnly?: boolean
+  /** Position on a page with several videos, from 1. */
+  index?: number
+  /** The page on which the address was found, for getting a new one when it expires. */
+  page?: string
+  /** Sent along because the video's server may ask for it. */
+  origin?: string
+}
+
+export interface FoundVideo {
+  title: string
+  /** Seconds. */
+  duration: number | null
+  /** Available qualities, best first. Empty when not known yet. */
+  heights: number[]
+  live: boolean
+  request: Pick<AddRequest, 'url' | 'referer' | 'userAgent' | 'secrets'> & { video: VideoOptions }
 }
 
 export interface AddRequest {
@@ -41,6 +67,7 @@ export interface AddRequest {
   startAt?: number
   /** False adds the download paused. */
   autoStart?: boolean
+  video?: VideoOptions
 }
 
 export interface ItemRecord {
@@ -65,6 +92,7 @@ export interface ItemRecord {
   referer?: string
   userAgent?: string
   startAt?: number
+  video?: VideoOptions
   /** Runs regardless of the schedule window, because the user pressed Start. */
   forced?: boolean
   createdAt: number
@@ -133,6 +161,8 @@ export interface AppInfo {
   platform: string
   pairingCode: string
   integrationError: string | null
+  /** Version of yt-dlp, which knows how each site plays its videos. */
+  videoVersion: string
 }
 
 export interface Snapshot {
@@ -157,6 +187,10 @@ export interface Api {
   info(): Promise<AppInfo>
   saveSettings(settings: Settings): Promise<Settings>
   probe(request: AddRequest): Promise<ProbeResult>
+  /** Ends an earlier search that is still running. */
+  findVideos(request: AddRequest): Promise<FoundVideo[]>
+  stopFinding(): Promise<void>
+  updateVideoSupport(): Promise<AppInfo>
   add(requests: AddRequest[]): Promise<string[]>
   action(ids: string[], action: ItemAction): Promise<void>
   patch(id: string, patch: ItemPatch): Promise<void>

@@ -16,6 +16,8 @@ import { Manager, type StoredItem } from './engine/manager'
 import { defaultSettings, normalizeSettings } from './engine/settings'
 import { JsonStore } from './engine/store'
 import { startIntegration } from './integration'
+import { scanInWindow } from './scan'
+import { cleanVideoFolder, updateYtDlp, videoTools, videoVersion } from './videoTools'
 
 const isWindows = process.platform === 'win32'
 
@@ -29,6 +31,7 @@ let pairingCode = ''
 let integration: Server | null = null
 let integrationError: string | null = null
 let quitting = false
+let finding: AbortController | null = null
 let lastClipboard = ''
 let blocker: number | null = null
 /** Links that arrive before the window has loaded. */
@@ -44,6 +47,7 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting) return
     event.preventDefault()
     quitting = true
+    finding?.abort()
     integration?.close()
     void Promise.resolve(manager?.close())
       .catch((error) => console.error('Could not save on exit:', error))
@@ -68,6 +72,8 @@ async function start(): Promise<void> {
     store: new JsonStore<StoredItem[]>(join(data, 'downloads.json')),
     settings,
     resolveSystemProxy,
+    videoTools,
+    scan: (url, signal) => scanInWindow(url, signal, settings),
     seal: (text) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text).toString('base64') : null),
     unseal: (sealed) => {
       try {
@@ -83,6 +89,7 @@ async function start(): Promise<void> {
   registerIpc()
   nativeTheme.themeSource = settings.theme
   nativeTheme.on('updated', styleTitleBar)
+  await cleanVideoFolder().catch(() => {})
   await manager.start()
   createWindow(!process.argv.includes('--hidden'))
   createTray()
@@ -241,7 +248,7 @@ async function copyExtension(): Promise<string> {
   return target
 }
 
-const info = (): AppInfo => ({ version: app.getVersion(), platform: process.platform, pairingCode, integrationError })
+const info = (): AppInfo => ({ version: app.getVersion(), platform: process.platform, pairingCode, integrationError, videoVersion: videoVersion() })
 
 function registerIpc(): void {
   type Handlers = Omit<Api, 'onSnapshot' | 'onAddPrompt'>
@@ -270,6 +277,21 @@ function registerIpc(): void {
       return settings
     },
     probe: (request: AddRequest) => manager.probe(request),
+    findVideos: async (request: AddRequest) => {
+      finding?.abort()
+      const search = new AbortController()
+      finding = search
+      try {
+        return await manager.findVideos(request, search.signal)
+      } finally {
+        if (finding === search) finding = null
+      }
+    },
+    stopFinding: async () => finding?.abort(),
+    updateVideoSupport: async () => {
+      await updateYtDlp(await manager.proxyFor('https://github.com/'))
+      return info()
+    },
     add: async (requests: AddRequest[]) => {
       const ids: string[] = []
       for (const request of requests) ids.push(await manager.add(request))

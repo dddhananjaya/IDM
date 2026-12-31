@@ -242,3 +242,10 @@ fieldset:disabled { opacity: 0.5; }
 .days button { flex: 1; padding: 0; }
 .steps { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .steps ol { padding-left: 20px; display: grid; gap: 5px; }
+
+.videos { border-radius: 7px; background: var(--side); }
+.videos ul { list-style: none; padding: 4px 12px; max-height: 210px; overflow-y: auto; }
+.videos li { padding: 7px 0; }
+.videos li + li { border-top: 1px solid var(--line); }
+.found { display: flex; justify-content: space-between; padding: 9px 12px 5px; border-bottom: 1px solid var(--line); }
+.update { display: flex; align-items: center; gap: 12px; }

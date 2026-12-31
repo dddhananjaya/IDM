@@ -1,0 +1,11 @@
+Rivulet uses these separate programs to download videos from web pages:
+
+yt-dlp (https://github.com/yt-dlp/yt-dlp)
+  The source is in the public domain (Unlicense). The Windows program also contains
+  parts under other licences, and is distributed as a whole under GPL version 3 or later.
+  Licences: https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt
+
+FFmpeg (https://ffmpeg.org)
+  Licensed under GPL version 3 or later. Windows build from https://www.gyan.dev/ffmpeg/builds/
+  as packaged by https://github.com/imageio/imageio-ffmpeg
+  Source: https://ffmpeg.org/download.html

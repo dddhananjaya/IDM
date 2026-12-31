@@ -26,10 +26,24 @@ export interface DownloadHooks {
   finalName(record: ItemRecord): string
 }
 
-export const partPath = (record: ItemRecord): string => join(record.directory, `${record.filename}.part`)
+/** What the manager needs from a running download, whichever way it fetches its file. */
+export interface Runner {
+  readonly speed: number
+  readonly activeConnections: number
+  readonly segments: SegmentPlan
+  run(): Promise<boolean>
+  stop(): void
+  sample(): void
+  checkpoint(): Promise<void>
+  setConnections(count: number): void
+}
+
+/** A video keeps its pieces in a folder, whose name must not change when the title becomes known. */
+export const partPath = (record: ItemRecord): string =>
+  join(record.directory, record.video ? `Rivulet ${record.id.slice(0, 8)}.part` : `${record.filename}.part`)
 export const finalPath = (record: ItemRecord): string => join(record.directory, record.filename)
 
-export class Download {
+export class Download implements Runner {
   readonly limiter: RateLimiter
   speed = 0
   private controller = new AbortController()
@@ -331,13 +345,16 @@ export class Download {
     }
     record.filename = this.hooks.finalName(record)
     await rename(part, finalPath(record))
-    if (process.platform === 'win32') {
-      // Marks the file as coming from the internet, so Windows SmartScreen checks it.
-      await writeFile(`${finalPath(record)}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {})
-    }
+    await markFromInternet(finalPath(record))
   }
 }
 
+/** Lets Windows SmartScreen check the file when it is opened. */
+export async function markFromInternet(path: string): Promise<void> {
+  if (process.platform !== 'win32') return
+  await writeFile(`${path}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {})
+}
+
 export async function deletePart(record: ItemRecord): Promise<void> {
-  if (record.filename) await rm(partPath(record), { force: true })
+  if (record.filename) await rm(partPath(record), { force: true, recursive: !!record.video, maxRetries: 10, retryDelay: 100 })
 }
