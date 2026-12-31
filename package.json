@@ -1,9 +1,9 @@
 {
   "name": "rivulet",
   "productName": "Rivulet",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A fast, modern download manager for Windows",
-  "author": "Dhananjaya",
+  "author": "Luminara Technologies",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
