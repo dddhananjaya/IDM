@@ -18,6 +18,7 @@ export function SettingsDialog({ settings, onSaved, onClose }: Props) {
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
+  const [updating, setUpdating] = useState<'busy' | 'done' | null>(null)
   useEffect(() => void window.api.info().then(setInfo), [])
 
   const set = (patch: Partial<Settings>): void => setDraft((d) => ({ ...d, ...patch }))
@@ -132,6 +133,28 @@ export function SettingsDialog({ settings, onSaved, onClose }: Props) {
                 <input value={draft.proxyUrl} placeholder="http://host:8080" spellCheck={false} onChange={(e) => set({ proxyUrl: e.target.value.trim() })} />
               </Field>
             )}
+            <div className="field">
+              <span>Video support</span>
+              <div className="update">
+                <button
+                  type="button"
+                  disabled={updating === 'busy'}
+                  onClick={() => {
+                    setError('')
+                    setUpdating('busy')
+                    window.api.updateVideoSupport().then(
+                      (next) => { setInfo(next); setUpdating('done') },
+                      (problem) => { setError(problem.message); setUpdating(null) }
+                    )
+                  }}
+                >
+                  {updating === 'busy' ? 'Updating' : 'Update now'}
+                </button>
+                <small role="status">
+                  Version {info?.videoVersion}{updating === 'done' ? ', up to date' : ''}. Video sites change often, so update this when one stops working.
+                </small>
+              </div>
+            </div>
             <Field label="Browser identity (User-Agent)">
               <input value={draft.userAgent} spellCheck={false} onChange={(e) => set({ userAgent: e.target.value })} />
             </Field>

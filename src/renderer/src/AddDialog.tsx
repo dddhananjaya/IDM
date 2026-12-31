@@ -1,9 +1,10 @@
 import { FolderOpen } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { parseUrls } from '../../shared/batch'
-import type { AddPrompt, AddRequest, HashAlgorithm, ProbeResult, Settings } from '../../shared/types'
-import { Dialog, Field } from './Dialog'
+import type { AddPrompt, AddRequest, FoundVideo, HashAlgorithm, ProbeResult, Settings } from '../../shared/types'
+import { Check, Dialog, Field } from './Dialog'
 import { bytes } from './format'
+import { QualitySelect, videoOptions, VideoList } from './VideoChoice'
 
 const HASH_BY_LENGTH: Record<number, HashAlgorithm> = { 32: 'md5', 40: 'sha1', 64: 'sha256', 128: 'sha512' }
 
@@ -16,6 +17,11 @@ function parseHeaders(text: string): Record<string, string> {
   }
   return headers
 }
+
+/** Web pages and stream playlists hold a video at most; they are not worth saving themselves. */
+const holdsVideo = (probe: ProbeResult): boolean =>
+  /^(text\/html|application\/xhtml|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml)|audio\/(x-)?mpegurl)/i.test(probe.mime) ||
+  /\.(m3u8|mpd)$/i.test(new URL(probe.url).pathname)
 
 interface Props {
   prompt: AddPrompt | null
@@ -36,11 +42,20 @@ export function AddDialog({ prompt, settings, onClose }: Props) {
   const [referer, setReferer] = useState(prompt?.referer ?? '')
   const [headers, setHeaders] = useState('')
   const [probe, setProbe] = useState<ProbeResult | 'loading' | Error | null>(null)
+  const [found, setFound] = useState<FoundVideo[] | 'loading' | Error | null>(null)
+  const [picked, setPicked] = useState<number[]>([])
+  const [quality, setQuality] = useState('')
+  const [asFile, setAsFile] = useState(false)
+  const [fromPages, setFromPages] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const urls = useMemo(() => parseUrls(text), [text])
   const single = urls.length === 1 ? urls[0] : null
+  const videos = single && !asFile && Array.isArray(found) ? found : null
+  const chosen = videos?.filter((_, i) => picked.includes(i)) ?? []
+  const wantsVideo = !!videos || (urls.length > 1 && fromPages)
+  const searching = !!single && !asFile && (probe === 'loading' || found === 'loading')
 
   // Cookies from the browser belong to the page's link, so they go with that link only.
   const secretsFor = (url: string): AddRequest['secrets'] => ({
@@ -51,17 +66,54 @@ export function AddDialog({ prompt, settings, onClose }: Props) {
   })
 
   useEffect(() => {
+    setFound(null)
+    setAsFile(false)
     if (!single) return setProbe(null)
     let current = true
+    let looking = false
     setProbe('loading')
-    const timer = setTimeout(() => {
-      Promise.resolve()
-        .then(() => window.api.probe({ url: single, referer: referer || undefined, userAgent: prompt?.userAgent, secrets: secretsFor(single) }))
-        .then((result) => current && setProbe(result), (problem) => current && setProbe(problem))
-    }, 500)
+
+    const look = async (request: AddRequest): Promise<void> => {
+      looking = true
+      setFound('loading')
+      try {
+        const result = await window.api.findVideos(request)
+        if (!current) return
+        const first = result.findIndex((video) => !video.live)
+        setPicked(first < 0 ? [] : [first])
+        setQuality('')
+        setFound(result)
+      } catch (problem) {
+        if (current) setFound(problem as Error)
+      }
+      looking = false
+    }
+
+    const check = async (): Promise<void> => {
+      try {
+        const request = { url: single, referer: referer || undefined, userAgent: prompt?.userAgent, secrets: secretsFor(single) }
+        try {
+          const result = await window.api.probe(request)
+          if (!current) return
+          setProbe(result)
+          if (holdsVideo(result)) await look(request)
+        } catch (problem) {
+          if (!current) return
+          setProbe(problem as Error)
+          // Some sites turn away everything that is not a browser, but still have a video.
+          const refused = /\((4\d\d|5\d\d)\)$/.test((problem as Error).message)
+          const isFile = settings.categories.some((c) => c.extensions.includes(new URL(single).pathname.split('.').pop()!.toLowerCase()))
+          if (refused && !isFile) await look(request)
+        }
+      } catch (problem) {
+        if (current) setProbe(problem as Error)
+      }
+    }
+    const timer = setTimeout(() => void check(), 500)
     return () => {
       current = false
       clearTimeout(timer)
+      if (looking) void window.api.stopFinding()
     }
   }, [single, username, password, referer, headers])
 
@@ -74,20 +126,30 @@ export function AddDialog({ prompt, settings, onClose }: Props) {
       if (single && expected && (!algorithm || !/^[0-9a-f]+$/i.test(expected))) {
         throw new Error('This is not an MD5, SHA-1, SHA-256 or SHA-512 checksum')
       }
+      if (videos && !chosen.length) throw new Error('Choose at least one video')
+      const common = {
+        directory: directory || undefined,
+        connections,
+        speedLimit: Math.round(Number(limit) * 1024) || 0,
+        startAt: startAt ? new Date(startAt).getTime() : undefined,
+        autoStart
+      }
       setBusy(true)
       await window.api.add(
-        urls.map((url) => ({
+        videos ? chosen.map((video) => ({
+          ...common,
+          ...video.request,
+          filename: (chosen.length === 1 && filename.trim()) || video.title,
+          video: { ...video.request.video, ...videoOptions(quality) }
+        })) : urls.map((url) => ({
+          ...common,
           url,
           filename: (single && filename.trim()) || undefined,
-          directory: directory || undefined,
-          connections,
-          speedLimit: Math.round(Number(limit) * 1024) || 0,
+          video: wantsVideo ? videoOptions(quality) : undefined,
           checksum: single && expected ? { algorithm, expected } : undefined,
           referer: referer.trim() || undefined,
           userAgent: url === prompt?.url ? prompt.userAgent : undefined,
-          secrets: secretsFor(url),
-          startAt: startAt ? new Date(startAt).getTime() : undefined,
-          autoStart
+          secrets: secretsFor(url)
         }))
       )
       onClose()
@@ -107,13 +169,13 @@ export function AddDialog({ prompt, settings, onClose }: Props) {
           <button type="button" onClick={() => void submit(false)} disabled={busy}>
             Add paused
           </button>
-          <button className="primary" disabled={busy}>
-            {urls.length > 1 ? `Download ${urls.length} files` : 'Download'}
+          <button className="primary" disabled={busy || searching}>
+            {videos && chosen.length > 1 ? `Download ${chosen.length} videos` : urls.length > 1 ? `Download ${urls.length} ${wantsVideo ? 'videos' : 'files'}` : 'Download'}
           </button>
         </>
       }
     >
-      <Field label="Links" hint="One per line. A range such as file[01-20].jpg adds every file in it.">
+      <Field label="Links" hint="Files, or web pages that play a video. One per line. A range such as file[01-20].jpg adds every file in it.">
         <textarea
           autoFocus
           rows={urls.length > 1 ? 5 : 2}
@@ -123,11 +185,22 @@ export function AddDialog({ prompt, settings, onClose }: Props) {
           onChange={(e) => setText(e.target.value)}
         />
       </Field>
-      {single && (
+      {videos && <VideoList videos={videos} picked={picked} onPick={setPicked} />}
+      {single && !videos && (
         <div className="probe" role="status">
           {probe === 'loading' && 'Checking the link'}
-          {probe instanceof Error && <span className="bad">{probe.message}</span>}
-          {probe && probe !== 'loading' && !(probe instanceof Error) && (
+          {!asFile && found === 'loading' && (
+            <>
+              <strong>Looking for a video on this page</strong>
+              <span>
+                This can take up to a minute.{' '}
+                <button type="button" className="link" onClick={() => { setAsFile(true); void window.api.stopFinding() }}>Save the page itself</button>
+              </span>
+            </>
+          )}
+          {!asFile && found instanceof Error && <span className="bad">{found.message}</span>}
+          {(asFile || !found) && probe instanceof Error && <span className="bad">{probe.message}</span>}
+          {(asFile || found !== 'loading') && probe && probe !== 'loading' && !(probe instanceof Error) && (
             <>
               <strong>{probe.filename}</strong>
               <span>
@@ -137,11 +210,15 @@ export function AddDialog({ prompt, settings, onClose }: Props) {
           )}
         </div>
       )}
-      {single && (
+      {urls.length > 1 && (
+        <Check label="Download the videos on these pages" hint="For links to web pages that play a video, not for direct links to files" checked={fromPages} onChange={setFromPages} />
+      )}
+      {wantsVideo && <QualitySelect videos={chosen} value={quality} onChange={setQuality} />}
+      {single && (!videos || chosen.length === 1) && (
         <Field label="Save as">
           <input
             value={filename}
-            placeholder={probe && probe !== 'loading' && !(probe instanceof Error) ? probe.filename : 'Name from the server'}
+            placeholder={videos ? chosen[0].title : probe && probe !== 'loading' && !(probe instanceof Error) ? probe.filename : 'Name from the server'}
             onChange={(e) => setFilename(e.target.value)}
           />
         </Field>
@@ -182,14 +259,14 @@ export function AddDialog({ prompt, settings, onClose }: Props) {
             <input type="password" value={password} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
           </Field>
         </div>
-        {single && (
+        {single && !videos && (
           <Field label="Checksum" hint="MD5, SHA-1, SHA-256 or SHA-512. The finished file is checked against it.">
             <input value={hash} spellCheck={false} onChange={(e) => setHash(e.target.value)} />
           </Field>
         )}
-        <Field label="Extra request headers" hint="One per line, such as X-Token: abc">
+        {!wantsVideo && <Field label="Extra request headers" hint="One per line, such as X-Token: abc">
           <textarea rows={2} value={headers} spellCheck={false} onChange={(e) => setHeaders(e.target.value)} />
-        </Field>
+        </Field>}
       </details>
       {error && <p className="bad" role="alert">{error}</p>}
     </Dialog>

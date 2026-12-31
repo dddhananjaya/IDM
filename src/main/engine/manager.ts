@@ -3,17 +3,20 @@ import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import type { AddRequest, ItemPatch, ItemRecord, ItemView, ProbeResult, Secrets, Settings } from '../../shared/types'
+import type { AddRequest, FoundVideo, ItemPatch, ItemRecord, ItemView, ProbeResult, Secrets, Settings } from '../../shared/types'
 import { isDownloadUrl } from '../../shared/batch'
-import { deletePart, Download, finalPath, partPath } from './download'
+import { deletePart, Download, finalPath, partPath, type Runner } from './download'
 import { describeError, isFatal } from './errors'
 import { categorize, sanitizeFilename, uniqueName } from './filename'
+import { findVideos, matchVideo, scanPage, type Scan } from './find'
 import { probe, type RequestContext } from './http'
 import { RateLimiter } from './limiter'
 import { isScheduleOpen } from './schedule'
 import { SegmentPlan } from './segments'
 import { MAX_CONNECTIONS } from './settings'
 import type { JsonStore } from './store'
+import { VideoDownload, videoName } from './video'
+import type { VideoTools } from './ytdlp'
 
 const CHECKPOINT_MS = 4000
 const TICK_MS = 500
@@ -31,6 +34,10 @@ export interface ManagerOptions {
   seal?(text: string): string | null
   unseal?(sealed: string): string | null
   now?(): Date
+  /** Without these, only plain files can be downloaded. */
+  videoTools?(): VideoTools
+  /** Opens a page unseen and reports the videos that it plays. */
+  scan?: Scan
 }
 
 interface Events {
@@ -45,7 +52,7 @@ const connections = (count: number | undefined, fallback: number): number =>
 export class Manager extends EventEmitter<Events> {
   private items: ItemRecord[] = []
   private secrets = new Map<string, Secrets>()
-  private running = new Map<string, { download: Download; done: Promise<void> }>()
+  private running = new Map<string, { download: Runner; done: Promise<void> }>()
   private limiter = new RateLimiter()
   private settings: Settings
   private timer: NodeJS.Timeout | null = null
@@ -61,7 +68,7 @@ export class Manager extends EventEmitter<Events> {
   async start(): Promise<void> {
     for (const { sealed, ...item } of await this.options.store.load([])) {
       // Whatever was running when the app closed carries on from its last checkpoint.
-      if (['connecting', 'downloading', 'verifying'].includes(item.status)) item.status = 'queued'
+      if (['connecting', 'downloading', 'verifying', 'finishing'].includes(item.status)) item.status = 'queued'
       const text = sealed && this.options.unseal?.(sealed)
       if (text) this.secrets.set(item.id, JSON.parse(text))
       this.items.push(item)
@@ -84,7 +91,7 @@ export class Manager extends EventEmitter<Events> {
 
   applySettings(settings: Settings): void {
     this.settings = settings
-    this.limiter.setRate(settings.speedLimitEnabled ? settings.speedLimit : 0)
+    this.shareLimit()
     this.emit('change')
   }
 
@@ -118,10 +125,18 @@ export class Manager extends EventEmitter<Events> {
     return { url, filename, size, resumable, mime }
   }
 
+  findVideos(request: AddRequest, signal: AbortSignal): Promise<FoundVideo[]> {
+    if (!isDownloadUrl(request.url)) throw new Error('Only http and https links can be downloaded')
+    return findVideos(this.videoTools(), request, (url) => this.proxyFor(url), this.options.scan, signal)
+  }
+
   async add(request: AddRequest): Promise<string> {
     if (!isDownloadUrl(request.url)) throw new Error('Only http and https links can be downloaded')
     const id = randomUUID()
-    const suggested = sanitizeFilename(request.filename || decodeName(request.url))
+    const named = request.filename || decodeName(request.url)
+    const suggested = request.video
+      ? videoName(named, request.video.audioOnly ? '.mp3' : '.mp4')
+      : sanitizeFilename(named)
     const category = categorize(suggested, this.settings.categories)
     const item: ItemRecord = {
       id,
@@ -140,6 +155,7 @@ export class Manager extends EventEmitter<Events> {
       referer: request.referer,
       userAgent: request.userAgent,
       startAt: request.startAt,
+      video: request.video,
       createdAt: Date.now()
     }
     item.filename = this.freeName(item, suggested)
@@ -207,7 +223,8 @@ export class Manager extends EventEmitter<Events> {
     const download = this.running.get(id)?.download
     if (patch.speedLimit !== undefined) {
       item.speedLimit = Math.max(0, patch.speedLimit)
-      download?.limiter.setRate(item.speedLimit)
+      if (download instanceof Download) download.limiter.setRate(item.speedLimit)
+      this.shareLimit()
     }
     if (patch.connections !== undefined) {
       item.connections = connections(patch.connections, item.connections)
@@ -306,7 +323,7 @@ export class Manager extends EventEmitter<Events> {
   private launch(item: ItemRecord): void {
     item.error = undefined
     item.status = 'connecting'
-    const download = new Download(item, {
+    const download = item.video ? this.videoDownload(item) : new Download(item, {
       context: this.context(item, this.secrets.get(item.id)),
       globalLimiter: this.limiter,
       retries: this.settings.retries,
@@ -326,6 +343,7 @@ export class Manager extends EventEmitter<Events> {
       })
       .then(() => {
         this.running.delete(item.id)
+        this.shareLimit()
         if (item.status === 'completed') {
           this.secrets.delete(item.id)
           this.emit('completed', item)
@@ -337,6 +355,44 @@ export class Manager extends EventEmitter<Events> {
         this.tick()
       })
     this.running.set(item.id, { download, done })
+    this.shareLimit()
+  }
+
+  private videoDownload(item: ItemRecord): VideoDownload {
+    return new VideoDownload(item, {
+      tools: this.videoTools(),
+      secrets: () => this.secrets.get(item.id),
+      resolveProxy: (url) => this.proxyFor(url),
+      retries: this.settings.retries,
+      chooseName: (record, suggested) => this.applyName(record, suggested),
+      finalName: (record) => uniqueName(record.directory, record.filename, existsSync),
+      refresh: async (record, signal) => {
+        if (!this.options.scan) return
+        const found = await scanPage(this.videoTools(), record.video!.page!, (url) => this.proxyFor(url), this.options.scan, signal)
+        const fresh = matchVideo(record.url, found)?.request
+        if (!fresh) return
+        record.url = fresh.url
+        if (fresh.secrets) this.secrets.set(record.id, fresh.secrets)
+      }
+    })
+  }
+
+  private videoTools(): VideoTools {
+    const tools = this.options.videoTools?.()
+    if (!tools) throw new Error('Video downloads are not available')
+    return tools
+  }
+
+  /** Videos arrive through another program, so each gets a fixed part of the total limit. */
+  private shareLimit(): void {
+    const total = this.settings.speedLimitEnabled ? this.settings.speedLimit : 0
+    const videos = [...this.running].filter(([, r]) => r.download instanceof VideoDownload)
+    const share = total / Math.max(1, this.running.size)
+    this.limiter.setRate(videos.length && videos.length < this.running.size ? total - share * videos.length : total)
+    for (const [id, { download }] of videos) {
+      const own = this.find(id).speedLimit
+      ;(download as VideoDownload).setRate(own && share ? Math.min(own, share) : own || share)
+    }
   }
 
   private applyName(record: ItemRecord, suggested: string): void {
@@ -366,12 +422,14 @@ export class Manager extends EventEmitter<Events> {
       referer: source.referer,
       userAgent: source.userAgent || this.settings.userAgent,
       secrets,
-      resolveProxy: async (url) => {
-        if (this.settings.proxyMode === 'manual') return this.settings.proxyUrl || null
-        if (this.settings.proxyMode === 'system') return (await this.options.resolveSystemProxy?.(url)) ?? null
-        return null
-      }
+      resolveProxy: (url) => this.proxyFor(url)
     }
+  }
+
+  async proxyFor(url: string): Promise<string | null> {
+    if (this.settings.proxyMode === 'manual') return this.settings.proxyUrl || null
+    if (this.settings.proxyMode === 'system') return (await this.options.resolveSystemProxy?.(url)) ?? null
+    return null
   }
 }
 

@@ -7,6 +7,7 @@ A fast, modern download manager for Windows, in the spirit of Internet Download 
 - **Faster downloads.** Splits a file over up to 32 connections. When one finishes early, it takes over half of the slowest remaining part.
 - **Safe pause and resume.** Progress survives closing the app. If the file changes on the server, Rivulet says so instead of mixing two versions.
 - **Queue and schedule.** Limits how many downloads run at once, runs the queue only at chosen hours and days, or starts one download at a set time.
+- **Videos from web pages.** Paste the address of a page that plays a video, choose the quality or only the sound, and download it. Works on the many sites that [yt-dlp](https://github.com/yt-dlp/yt-dlp) knows, and on others by opening the page unseen and pressing play. Continues after a pause or when the video's link expires.
 - **Speed limits.** One for everything and one per download, both adjustable while downloading.
 - **Expired links.** Replace the link and keep the part you already have.
 - **Batches.** Paste many links, or a range such as `photo[001-120].jpg`.
@@ -15,7 +16,9 @@ A fast, modern download manager for Windows, in the spirit of Internet Download 
 - **Browser extension.** Takes over downloads from Chrome and Edge, with the site's cookies. The browser keeps the download when Rivulet is closed or cannot fetch the file.
 - **Everyday comforts.** Folders by file type, copied-link detection, tray icon, notifications, light and dark themes.
 
-It does not yet grab streaming video from pages, or support FTP and torrents.
+Copy-protected (DRM) videos and live streams that are still running cannot be downloaded. Videos behind a sign-in work only when the site accepts the user name and password under Advanced options. FTP and torrents are not supported yet.
+
+If a video site stops working, open **Settings > Transfers** and choose **Update now** under Video support.
 
 ## Connect the browser
 
@@ -39,7 +42,10 @@ npm run dist       # build the Windows installer into dist/
 | `src/main` | Window, tray, and the local server for the extension |
 | `src/renderer` | User interface |
 | `extension` | Chrome and Edge extension |
+| `video` | A small addition to yt-dlp, and `tools`, where the scripts above put yt-dlp and FFmpeg |
 
 The extension talks to the app on `127.0.0.1:17651` and must send the pairing code. Passwords, cookies and extra headers of unfinished downloads are encrypted with the Windows account before they are saved, and are sent only to the site the download was added from.
+
+yt-dlp and FFmpeg ship inside the installer, so videos work without any further setup. Their versions and checksums are in `scripts/fetch-video-tools.mjs`, and their licences in `video/NOTICE.txt`.
 
 The installer is not code signed, so Windows SmartScreen shows a warning the first time it runs.

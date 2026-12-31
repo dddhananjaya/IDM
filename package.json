@@ -1,19 +1,20 @@
 {
   "name": "rivulet",
   "productName": "Rivulet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A fast, modern download manager for Windows",
   "author": "Dhananjaya",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "video-tools": "node scripts/fetch-video-tools.mjs",
+    "dev": "npm run video-tools && electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run test/unit",
-    "test:app": "electron-vite build && vitest run test/app",
-    "dist": "electron-vite build && electron-builder --win --publish never"
+    "test": "npm run video-tools && vitest run test/unit",
+    "test:app": "npm run video-tools && electron-vite build && vitest run test/app",
+    "dist": "npm run video-tools -- win32 && electron-vite build && electron-builder --win --publish never"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

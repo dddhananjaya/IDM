@@ -8,6 +8,8 @@ files:
 extraResources:
   - from: extension
     to: extension
+  - from: video
+    to: video
 win:
   icon: build/icon.png
   target:

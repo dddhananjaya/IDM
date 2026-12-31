@@ -83,8 +83,9 @@ export function Details({ item, history, scheduleOpen, onAction, onPatch, onRemo
       <dl>
         <dt>Folder</dt>
         <dd>{item.directory}</dd>
+        {item.video && (<><dt>Quality</dt><dd>{item.video.audioOnly ? 'Audio only' : item.video.height ? `Up to ${item.video.height}p` : 'Best'}</dd></>)}
         <dt>Address</dt>
-        <dd className="address">{item.url}</dd>
+        <dd className="address">{item.video?.page ?? item.url}</dd>
         <dt>Added</dt>
         <dd>{dateTime(item.createdAt)}</dd>
         {item.completedAt && (<><dt>Finished</dt><dd>{dateTime(item.completedAt)}</dd></>)}
@@ -97,8 +98,8 @@ export function Details({ item, history, scheduleOpen, onAction, onPatch, onRemo
         )}
       </dl>
       <div className="actions">
-        <button onClick={() => void window.api.copyText(item.url)}><Copy size={16} /> Copy link</button>
-        {!done && <button onClick={() => setReplacing(true)}>Replace link</button>}
+        <button onClick={() => void window.api.copyText(item.video?.page ?? item.url)}><Copy size={16} /> Copy link</button>
+        {!done && !item.video && <button onClick={() => setReplacing(true)}>Replace link</button>}
       </div>
       {replacing && <ReplaceLink onClose={() => setReplacing(false)} onReplace={(url) => onPatch({ url })} />}
     </aside>
