@@ -1,11 +1,11 @@
 import {
-  AppWindow, Archive, CircleAlert, CircleCheck, Clapperboard, Clock, Download, File, FileText, Gauge, Image, List,
+  AppWindow, Archive, CircleAlert, CircleArrowUp, CircleCheck, Clapperboard, Clock, Download, File, FileText, Gauge, Image, List,
   Music, Pause, Play, Plus, Search, Settings as Gear, Trash2, X, type LucideIcon
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import { APP_NAME, COMPANY_NAME, MADE_IN } from '../../shared/app'
 import { parseUrls } from '../../shared/batch'
-import type { AddPrompt, ItemAction, ItemView, Settings, Snapshot } from '../../shared/types'
+import type { AddPrompt, ItemAction, ItemView, Settings, Snapshot, UpdateState } from '../../shared/types'
 import { AddDialog } from './AddDialog'
 import { Details } from './Details'
 import { Check, Dialog } from './Dialog'
@@ -66,12 +66,16 @@ export function App() {
   const [prompts, setPrompts] = useState<(AddPrompt | null)[]>([])
   const [showSettings, setShowSettings] = useState(false)
   const [removing, setRemoving] = useState<string[] | null>(null)
+  const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [postponed, setPostponed] = useState('')
   const [message, setMessage] = useState('')
   const history = useHistory(snapshot)
 
   useEffect(() => {
     const stopSnapshots = window.api.onSnapshot(setSnapshot)
     const stopPrompts = window.api.onAddPrompt((prompt) => setPrompts((p) => [...p, prompt]))
+    const stopUpdates = window.api.onUpdate(setUpdate)
+    void window.api.updateState().then(setUpdate)
     void window.api.settings().then(setSettings)
     void window.api.info().then((info) => {
       setPlatform(info.platform)
@@ -81,6 +85,7 @@ export function App() {
     return () => {
       stopSnapshots()
       stopPrompts()
+      stopUpdates()
     }
   }, [])
 
@@ -158,6 +163,8 @@ export function App() {
   }
 
   if (!settings) return null
+  const updating = update?.phase === 'downloading' || update?.phase === 'installing'
+  const offered = updating || (update?.phase === 'available' && postponed !== update.version) ? update : null
   const navItem = (kind: Filter['kind'], name: string, Icon: LucideIcon, count: number) => (
     <button
       key={name}
@@ -172,7 +179,7 @@ export function App() {
   )
 
   return (
-    <div className={`app ${platform === 'win32' ? 'overlay' : ''}`} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    <div className={`app ${platform === 'win32' ? 'overlay' : ''} ${offered ? 'with-update' : ''}`} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <header className="titlebar">
         <strong className="brand">{APP_NAME}</strong>
         <button className="primary" onClick={() => setPrompts([null])}><Plus size={17} /> Add download</button>
@@ -198,6 +205,8 @@ export function App() {
         </button>
         <button className="icon" aria-label="Settings" title="Settings" onClick={() => setShowSettings(true)}><Gear size={18} /></button>
       </header>
+
+      {offered && <UpdateBar update={offered} onLater={() => setPostponed(offered.version)} />}
 
       <nav className="sidebar" aria-label="Filter downloads">
         {STATES.map((s) => navItem('state', s.name, s.icon, items.filter(s.match).length))}
@@ -275,6 +284,34 @@ export function App() {
         />
       )}
     </div>
+  )
+}
+
+function UpdateBar({ update, onLater }: { update: UpdateState; onLater(): void }) {
+  const { phase, version, notes, percent: done, error } = update
+  return (
+    <section className="update-bar" aria-label="Update">
+      <CircleArrowUp size={20} />
+      <div role="status">
+        <strong>
+          {phase === 'available' && `${APP_NAME} ${version} is available`}
+          {phase === 'downloading' && `Downloading ${APP_NAME} ${version}, ${done}%`}
+          {phase === 'installing' && `Installing ${APP_NAME} ${version}`}
+        </strong>
+        {error ? (
+          <p className="bad">{error}</p>
+        ) : (
+          <p>{phase === 'available' ? notes : `${APP_NAME} will close, update and open again. Your downloads carry on afterwards.`}</p>
+        )}
+      </div>
+      {phase === 'available' && (
+        <>
+          <button onClick={onLater}>Later</button>
+          <button className="primary" onClick={() => void window.api.installUpdate()}>{error ? 'Try again' : 'Update now'}</button>
+        </>
+      )}
+      {phase === 'downloading' && <button onClick={() => void window.api.cancelUpdate()}>Cancel</button>}
+    </section>
   )
 }
 

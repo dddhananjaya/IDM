@@ -1,12 +1,21 @@
 import { FolderOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { APP_NAME, COMPANY_NAME, MADE_IN } from '../../shared/app'
-import type { AppInfo, Settings } from '../../shared/types'
+import type { AppInfo, Settings, UpdateState } from '../../shared/types'
 import { Check, Dialog, Field } from './Dialog'
 import logo from '../../../build/icon.svg'
 
 const TABS = ['General', 'Transfers', 'Schedule', 'Browser', 'About'] as const
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+const UPDATE_TEXT: Record<UpdateState['phase'], string> = {
+  idle: '',
+  checking: 'Checking',
+  current: 'You have the newest version.',
+  available: 'Rivulet closes, updates and opens again.',
+  downloading: 'Downloading the new version',
+  installing: 'Installing the new version'
+}
 
 interface Props {
   settings: Settings
@@ -21,7 +30,12 @@ export function SettingsDialog({ settings, onSaved, onClose }: Props) {
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [updating, setUpdating] = useState<'busy' | 'done' | null>(null)
+  const [update, setUpdate] = useState<UpdateState | null>(null)
   useEffect(() => void window.api.info().then(setInfo), [])
+  useEffect(() => {
+    void window.api.updateState().then(setUpdate)
+    return window.api.onUpdate(setUpdate)
+  }, [])
 
   const set = (patch: Partial<Settings>): void => setDraft((d) => ({ ...d, ...patch }))
   const setSchedule = (patch: Partial<Settings['schedule']>): void => set({ schedule: { ...draft.schedule, ...patch } })
@@ -98,6 +112,7 @@ export function SettingsDialog({ settings, onSaved, onClose }: Props) {
             <Check label="Notify when a download finishes or fails" checked={draft.notifications} onChange={(notifications) => set({ notifications })} />
             <Check label="Offer to download links that I copy" checked={draft.watchClipboard} onChange={(watchClipboard) => set({ watchClipboard })} />
             <Check label="Keep running in the tray when the window is closed" checked={draft.closeToTray} onChange={(closeToTray) => set({ closeToTray })} />
+            <Check label="Look for new versions of Rivulet and tell me" checked={draft.checkForUpdates} onChange={(checkForUpdates) => set({ checkForUpdates })} />
             <Check label="Start when I sign in to Windows" checked={draft.launchAtLogin} onChange={(launchAtLogin) => set({ launchAtLogin })} />
           </>
         )}
@@ -257,6 +272,18 @@ export function SettingsDialog({ settings, onSaved, onClose }: Props) {
               <dd>{COMPANY_NAME}</dd>
             </dl>
             <p>{MADE_IN}</p>
+            <div className="version">
+              {update?.phase === 'available' ? (
+                <button type="button" className="primary" onClick={() => { void window.api.installUpdate(); onClose() }}>
+                  Update to {update.version}
+                </button>
+              ) : (
+                <button type="button" disabled={update?.phase !== 'idle' && update?.phase !== 'current'} onClick={() => void window.api.checkForUpdate()}>
+                  Check for updates
+                </button>
+              )}
+              <small role="status" className={update?.error ? 'bad' : ''}>{update && (update.error || UPDATE_TEXT[update.phase])}</small>
+            </div>
           </div>
         )}
       </div>

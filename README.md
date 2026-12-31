@@ -25,6 +25,8 @@ If a video site stops working, open **Settings > Transfers** and choose **Update
 
 Run `Rivulet-Setup-<version>.exe`. It adds Rivulet to the Start menu, the desktop and the Windows list of installed apps. Installing a newer version over an older one keeps the download list and settings. The installed and portable versions share both, so quit the portable one before moving over.
 
+Rivulet looks for a newer version on the website a few times a day and tells you when there is one. **Update now** downloads it, checks it, installs it and opens Rivulet again. To look yourself, open **Settings > About**. To turn the automatic look off, use **Settings > General**. Versions before 0.5.0 cannot do this, so install 0.5.0 over them once.
+
 To uninstall, open **Windows Settings > Apps > Installed apps**, find Rivulet and choose **Uninstall**. It asks whether to remove the download list and settings too. Downloaded files always stay.
 
 ## Connect the browser
@@ -54,6 +56,14 @@ npm run dist       # build the Windows installer into dist/
 The extension talks to the app on `127.0.0.1:17651` and must send the pairing code. Passwords, cookies and extra headers of unfinished downloads are encrypted with the Windows account before they are saved, and are sent only to the site the download was added from.
 
 yt-dlp and FFmpeg ship inside the installer, so videos work without any further setup. Their versions and checksums are in `scripts/fetch-video-tools.mjs`, and their licences in `video/NOTICE.txt`.
+
+### Publish a new version
+
+1. Raise `version` in `package.json` and describe the changes in `release-notes.txt`. Users see that text.
+2. Run `npm run dist`, or take the `Rivulet-Windows` files from the Build workflow.
+3. Upload `Rivulet-Setup-<version>.exe` to the website first, and then replace `update.json` next to it. Installed copies announce the version as soon as `update.json` names it.
+
+The address of `update.json` is `UPDATE_URL` in `src/shared/app.ts`. Updates are only accepted over https, and only when the installer matches the SHA-256 checksum in `update.json`. That protects against damaged files and changes on the way, but not against someone who can change the website itself. To try an update without the website, set `RIVULET_UPDATE_URL` to another address, such as one on `http://127.0.0.1`.
 
 The installer is not code signed, so Windows SmartScreen shows a warning the first time it runs.
 

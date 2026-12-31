@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import { cp } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { cp, mkdtemp, rm, rmdir } from 'node:fs/promises'
 import type { Server } from 'node:http'
-import { extname, join } from 'node:path'
+import { dirname, extname, join } from 'node:path'
 import {
   app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification,
   powerSaveBlocker, safeStorage, session, shell, Tray
 } from 'electron'
-import { APP_NAME, INTEGRATION_PORT } from '../shared/app'
+import { APP_NAME, INTEGRATION_PORT, UPDATE_URL } from '../shared/app'
 import { isDownloadUrl } from '../shared/batch'
 import type { AddPrompt, AddRequest, Api, AppInfo, ItemAction, ItemPatch, Settings, Snapshot } from '../shared/types'
 import icon from '../../build/icon.png?asset'
@@ -15,11 +16,16 @@ import { describeError } from './engine/errors'
 import { Manager, type StoredItem } from './engine/manager'
 import { defaultSettings, normalizeSettings } from './engine/settings'
 import { JsonStore } from './engine/store'
+import { Updater } from './engine/update'
 import { startIntegration } from './integration'
 import { scanInWindow } from './scan'
 import { cleanVideoFolder, updateYtDlp, videoTools, videoVersion } from './videoTools'
 
 const isWindows = process.platform === 'win32'
+/** Another address, for trying an update before it is on the website. */
+const testUpdateUrl = process.env.RIVULET_UPDATE_URL
+const UPDATE_INTERVAL = 6 * 60 * 60_000
+const UPDATE_REMINDER = 7 * 24 * 60 * 60_000
 const loginItem = { path: process.env.PORTABLE_EXECUTABLE_FILE ?? process.execPath, args: ['--hidden'] }
 
 let window: BrowserWindow | null = null
@@ -32,6 +38,11 @@ let pairingCode = ''
 let integration: Server | null = null
 let integrationError: string | null = null
 let quitting = false
+let updater: Updater
+let updateStore: JsonStore<{ version: string; at: number }>
+let lastUpdateCheck = 0
+/** Runs once everything is saved and the app is about to end. */
+let runInstaller: (() => void) | null = null
 let finding: AbortController | null = null
 let lastClipboard = ''
 let blocker: number | null = null
@@ -49,10 +60,14 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault()
     quitting = true
     finding?.abort()
+    updater?.stop()
     integration?.close()
     void Promise.resolve(manager?.close())
       .catch((error) => console.error('Could not save on exit:', error))
-      .finally(() => app.exit())
+      .finally(() => {
+        runInstaller?.()
+        app.exit()
+      })
   })
   app.whenReady().then(start).catch((error) => {
     dialog.showErrorBox(`${APP_NAME} could not start`, describeError(error))
@@ -87,6 +102,20 @@ async function start(): Promise<void> {
   manager.on('change', pushSnapshot)
   manager.on('completed', (item) => notify('Download complete', item.filename, () => shell.showItemInFolder(finalPath(item))))
   manager.on('failed', (item) => notify('Download failed', `${item.filename}\n${item.error}`, showWindow))
+  const updates = join(data, 'updates')
+  // After an update the installer is no longer needed.
+  await rm(updates, { recursive: true, force: true }).catch(() => {})
+  updateStore = new JsonStore(join(data, 'update-notice.json'))
+  updater = new Updater({
+    manifestUrl: testUpdateUrl ?? UPDATE_URL,
+    currentVersion: app.getVersion(),
+    directory: updates,
+    resolveProxy: (url) => manager.proxyFor(url),
+    onChange: (state) => {
+      if (window && !window.isDestroyed()) window.webContents.send('update', state)
+    },
+    install: (path) => void installAndRestart(path)
+  })
   registerIpc()
   claimLoginItem()
   nativeTheme.themeSource = settings.theme
@@ -99,6 +128,41 @@ async function start(): Promise<void> {
   await copyExtension().catch((error) => console.error('Could not copy the browser extension:', error))
   lastClipboard = (await clipboard.readText()).trim()
   setInterval(() => void checkClipboard().catch(() => {}), 1000)
+  if (app.isPackaged || testUpdateUrl) {
+    // Looks at the clock often, because a timer stands still while the computer sleeps.
+    const look = (): void => void lookForUpdate().catch((error) => console.error('Could not check for updates:', error))
+    setTimeout(look, testUpdateUrl ? 0 : 15_000)
+    setInterval(look, 10 * 60_000)
+  }
+}
+
+async function lookForUpdate(): Promise<void> {
+  if (!settings.checkForUpdates || Date.now() - lastUpdateCheck < UPDATE_INTERVAL) return
+  lastUpdateCheck = Date.now()
+  const { phase, version } = await updater.check(true)
+  if (phase !== 'available') return
+  const last = await updateStore.load({ version: '', at: 0 })
+  if (last.version === version && Date.now() - last.at < UPDATE_REMINDER) return
+  await updateStore.save({ version, at: Date.now() })
+  notify(`${APP_NAME} ${version} is available`, 'Click here to update.', showWindow, true)
+}
+
+/** The user's own folder needs no permission; one for all users does. */
+async function canReplaceApp(): Promise<boolean> {
+  try {
+    await rmdir(await mkdtemp(join(dirname(process.execPath), 'update-')))
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function installAndRestart(path: string): Promise<void> {
+  // The portable version has no installation to replace, so its user goes through the normal
+  // steps. So does someone who must let Windows change an installation for all users.
+  const args = process.env.PORTABLE_EXECUTABLE_FILE ? [] : (await canReplaceApp()) ? ['--updated', '/S', '--force-run'] : ['--updated']
+  runInstaller = () => spawn(path, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref()
+  app.quit()
 }
 
 /**
@@ -195,8 +259,8 @@ function pushSnapshot(): void {
   if (window.isVisible()) window.webContents.send('snapshot', current)
 }
 
-function notify(title: string, body: string, onClick: () => void): void {
-  if (!settings.notifications || !Notification.isSupported()) return
+function notify(title: string, body: string, onClick: () => void, wanted = settings.notifications): void {
+  if (!wanted || !Notification.isSupported()) return
   const notification = new Notification({ title, body, icon })
   notification.on('click', onClick)
   notification.show()
@@ -263,7 +327,7 @@ async function copyExtension(): Promise<string> {
 const info = (): AppInfo => ({ version: app.getVersion(), platform: process.platform, pairingCode, integrationError, videoVersion: videoVersion() })
 
 function registerIpc(): void {
-  type Handlers = Omit<Api, 'onSnapshot' | 'onAddPrompt'>
+  type Handlers = Omit<Api, 'onSnapshot' | 'onAddPrompt' | 'onUpdate'>
   const handlers: Handlers = {
     snapshot: async () => {
       windowReady = true
@@ -324,6 +388,10 @@ function registerIpc(): void {
       const problem = await shell.openPath(await copyExtension())
       if (problem) throw new Error(problem)
     },
+    updateState: async () => updater.state,
+    checkForUpdate: () => updater.check(),
+    installUpdate: () => updater.install(),
+    cancelUpdate: async () => updater.stop(),
     resetPairingCode: async () => {
       pairingCode = await newPairingCode()
       return info()
