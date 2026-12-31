@@ -1,6 +1,6 @@
 import { FolderOpen } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { APP_NAME, COMPANY_NAME, COMPANY_URL, MADE_IN } from '../../shared/app'
+import { APP_NAME, COMPANY_NAME, MADE_IN } from '../../shared/app'
 import type { AppInfo, Settings } from '../../shared/types'
 import { Check, Dialog, Field } from './Dialog'
 import logo from '../../../build/icon.svg'
@@ -255,12 +255,6 @@ export function SettingsDialog({ settings, onSaved, onClose }: Props) {
             <dl>
               <dt>Developed by</dt>
               <dd>{COMPANY_NAME}</dd>
-              <dt>Website</dt>
-              <dd>
-                <button type="button" className="link" onClick={() => window.api.openCompanySite().catch((e) => setError(e.message))}>
-                  {COMPANY_URL}
-                </button>
-              </dd>
             </dl>
             <p>{MADE_IN}</p>
           </div>

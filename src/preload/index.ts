@@ -30,7 +30,6 @@ const api: Api = {
   pickDirectory: (current) => call('pickDirectory', current),
   copyText: (text) => call('copyText', text),
   openExtensionFolder: () => call('openExtensionFolder'),
-  openCompanySite: () => call('openCompanySite'),
   resetPairingCode: () => call('resetPairingCode'),
   onSnapshot: (listener) => listen('snapshot', listener),
   onAddPrompt: (listener) => listen('add-prompt', listener)

@@ -6,7 +6,7 @@ import {
   app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification,
   powerSaveBlocker, safeStorage, session, shell, Tray
 } from 'electron'
-import { APP_NAME, COMPANY_URL, INTEGRATION_PORT } from '../shared/app'
+import { APP_NAME, INTEGRATION_PORT } from '../shared/app'
 import { isDownloadUrl } from '../shared/batch'
 import type { AddPrompt, AddRequest, Api, AppInfo, ItemAction, ItemPatch, Settings, Snapshot } from '../shared/types'
 import icon from '../../build/icon.png?asset'
@@ -20,6 +20,7 @@ import { scanInWindow } from './scan'
 import { cleanVideoFolder, updateYtDlp, videoTools, videoVersion } from './videoTools'
 
 const isWindows = process.platform === 'win32'
+const loginItem = { path: process.env.PORTABLE_EXECUTABLE_FILE ?? process.execPath, args: ['--hidden'] }
 
 let window: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -87,6 +88,7 @@ async function start(): Promise<void> {
   manager.on('completed', (item) => notify('Download complete', item.filename, () => shell.showItemInFolder(finalPath(item))))
   manager.on('failed', (item) => notify('Download failed', `${item.filename}\n${item.error}`, showWindow))
   registerIpc()
+  claimLoginItem()
   nativeTheme.themeSource = settings.theme
   nativeTheme.on('updated', styleTitleBar)
   await cleanVideoFolder().catch(() => {})
@@ -97,6 +99,16 @@ async function start(): Promise<void> {
   await copyExtension().catch((error) => console.error('Could not copy the browser extension:', error))
   lastClipboard = (await clipboard.readText()).trim()
   setInterval(() => void checkClipboard().catch(() => {}), 1000)
+}
+
+/**
+ * After moving from the portable version, Windows would still start that one at
+ * sign-in. An entry that is already right stays as it is, because the user may
+ * have turned it off in Task Manager.
+ */
+function claimLoginItem(): void {
+  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE || !settings.launchAtLogin) return
+  if (!app.getLoginItemSettings(loginItem).openAtLogin) app.setLoginItemSettings({ ...loginItem, openAtLogin: true })
 }
 
 /** Translates Chromium's answer, such as "PROXY host:8080; DIRECT". */
@@ -266,11 +278,7 @@ function registerIpc(): void {
       manager.applySettings(settings)
       nativeTheme.themeSource = settings.theme
       if (app.isPackaged) {
-        app.setLoginItemSettings({
-          openAtLogin: settings.launchAtLogin,
-          path: process.env.PORTABLE_EXECUTABLE_FILE ?? process.execPath,
-          args: ['--hidden']
-        })
+        app.setLoginItemSettings({ ...loginItem, openAtLogin: settings.launchAtLogin })
       }
       if (settings.watchClipboard) lastClipboard = (await clipboard.readText()).trim()
       await applyIntegration()
@@ -316,7 +324,6 @@ function registerIpc(): void {
       const problem = await shell.openPath(await copyExtension())
       if (problem) throw new Error(problem)
     },
-    openCompanySite: () => shell.openExternal(COMPANY_URL),
     resetPairingCode: async () => {
       pairingCode = await newPairingCode()
       return info()
